@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Розрахунок ЕН (метод УД)</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background: #fafafa; }
+        h1 { font-size: 20px; }
+        h2 { font-size: 16px; margin-top: 30px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+        h3 { font-size: 14px; margin-top: 20px; }
+        table { border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+        th, td { border: 1px solid #bbb; padding: 4px 8px; text-align: center; }
+        th { background: #e8e8e8; }
+        input[type="text"], input[type="number"] { width: 70px; padding: 2px 4px; font-size: 13px; }
+        input.name-input { width: 200px; }
+        .btn { padding: 8px 20px; font-size: 14px; cursor: pointer; margin: 5px; }
+        .btn-calc { background: #4a76a8; color: white; border: none; }
+        .btn-calc:hover { background: #3a6698; }
+        .results-card { background: white; border: 1px solid #ddd; padding: 12px; margin: 10px 0; max-width: 500px; }
+        .results-card .row { display: flex; justify-content: space-between; padding: 3px 0; font-size: 13px; }
+        .results-card .row .val { font-weight: 600; }
+        .results-card hr { border: none; border-top: 1px solid #ddd; margin: 6px 0; }
+        .section { margin-bottom: 20px; }
+        .note { font-size: 12px; color: #666; margin-top: 4px; }
+    </style>
+</head>
+<body>
+
+<h1>Розрахунок електричних навантажень (метод УД)</h1>
+
+<form action="/calc" method="POST">
+
+<!-- Кількість ШР -->
+<div class="section">
+    <label>Кількість однакових ШР: </label>
+    <input type="number" name="shrCount" value="{{.ShrCount}}" style="width:50px">
+</div>
+
+<!-- Таблиця ЕП для ШР -->
+<h2>Електроприймачі ШР</h2>
+<table>
+    <tr>
+        <th>Назва</th><th>n</th><th>Рн, кВт</th><th>Кв</th><th>tgφ</th>
+        <th>η</th><th>cosφ</th><th>Uн, кВ</th>
+    </tr>
+    {{range $i, $ep := .ShrList}}
+    <tr>
+        <td><input type="text" class="name-input" name="shr_name_{{$i}}" value="{{$ep.Name}}"></td>
+        <td><input type="number" name="shr_n_{{$i}}" value="{{$ep.N}}"></td>
+        <td><input type="text" name="shr_pn_{{$i}}" value="{{f1 $ep.Pn}}"></td>
+        <td><input type="text" name="shr_kv_{{$i}}" value="{{f2 $ep.Kv}}"></td>
+        <td><input type="text" name="shr_tgf_{{$i}}" value="{{f2 $ep.Tgf}}"></td>
+        <td><input type="text" name="shr_eta_{{$i}}" value="{{f2 $ep.Eta}}"></td>
+        <td><input type="text" name="shr_cosf_{{$i}}" value="{{f1 $ep.Cosf}}"></td>
+        <td><input type="text" name="shr_u_{{$i}}" value="{{f2 $ep.U}}"></td>
+    </tr>
+    {{end}}
+</table>
+<p class="note">Щоб додати ЕП — допишіть рядок і перезавантажте. Щоб видалити — очистіть назву.</p>
+
+<!-- Таблиця крупних ЕП -->
+<h2>Крупні ЕП (живлення від ТП)</h2>
+<table>
+    <tr>
+        <th>Назва</th><th>n</th><th>Рн, кВт</th><th>Кв</th><th>tgφ</th>
+        <th>η</th><th>cosφ</th><th>Uн, кВ</th>
+    </tr>
+    {{range $i, $ep := .BigList}}
+    <tr>
+        <td><input type="text" class="name-input" name="big_name_{{$i}}" value="{{$ep.Name}}"></td>
+        <td><input type="number" name="big_n_{{$i}}" value="{{$ep.N}}"></td>
+        <td><input type="text" name="big_pn_{{$i}}" value="{{f1 $ep.Pn}}"></td>
+        <td><input type="text" name="big_kv_{{$i}}" value="{{f2 $ep.Kv}}"></td>
+        <td><input type="text" name="big_tgf_{{$i}}" value="{{f2 $ep.Tgf}}"></td>
+        <td><input type="text" name="big_eta_{{$i}}" value="{{f2 $ep.Eta}}"></td>
+        <td><input type="text" name="big_cosf_{{$i}}" value="{{f1 $ep.Cosf}}"></td>
+        <td><input type="text" name="big_u_{{$i}}" value="{{f2 $ep.U}}"></td>
+    </tr>
+    {{end}}
+</table>
+
+<button type="submit" class="btn btn-calc">Розрахувати</button>
+<a href="/" class="btn" style="text-decoration:none; color:#333;">Контрольний приклад</a>
+
+</form>
+
+<!-- ======= РЕЗУЛЬТАТИ ======= -->
+{{if .Calculated}}
+
+<h2>Розрахункові струми ЕП (І рівень)</h2>
+<table>
+    <tr>
+        <th>Назва</th><th>n</th><th>Рн</th><th>nРн</th><th>Кв</th><th>tgφ</th>
+        <th>nРнКв</th><th>nРнКвtgφ</th><th>nРн²</th><th>Ір, А</th>
+    </tr>
+    {{range .ShrList}}
+    <tr>
+        <td style="text-align:left">{{.Name}}</td>
+        <td>{{.N}}</td>
+        <td>{{f1 .Pn}}</td>
+        <td>{{f1 (.NPn)}}</td>
+        <td>{{f2 .Kv}}</td>
+        <td>{{f2 .Tgf}}</td>
+        <td>{{f2 (.NPnKv)}}</td>
+        <td>{{f2 (.NPnKvTg)}}</td>
+        <td>{{f0 (.NPn2)}}</td>
+        <td>{{f1 (.Ip)}}</td>
+    </tr>
+    {{end}}
+</table>
+
+<!-- Результати ШР -->
+<h2>ШР1 = ШР2 = ШР3 (Т₀ = 10 хв, табл. 6.3)</h2>
+<div class="results-card">
+    <div class="row"><span>Σ(n·Рн)</span><span class="val">{{f2 .ResSHR.SumNPn}} кВт</span></div>
+    <div class="row"><span>Σ(n·Рн·Кв)</span><span class="val">{{f2 .ResSHR.SumNPnKv}} кВт</span></div>
+    <div class="row"><span>Σ(n·Рн·Кв·tgφ)</span><span class="val">{{f2 .ResSHR.SumNPnKvTg}} квар</span></div>
+    <div class="row"><span>Σ(n·Рн²)</span><span class="val">{{f0 .ResSHR.SumNPn2}}</span></div>
+    <hr>
+    <div class="row"><span>Кв груп.</span><span class="val">{{f4 .ResSHR.KvGroup}}</span></div>
+    <div class="row"><span>ne (raw={{f2 .ResSHR.NeRaw}})</span><span class="val">{{.ResSHR.Ne}}</span></div>
+    <div class="row"><span>Кр (табл. {{.ResSHR.TableName}})</span><span class="val">{{f2 .ResSHR.Kp}}</span></div>
+    <hr>
+    <div class="row"><span>Рр</span><span class="val">{{f2 .ResSHR.Pp}} кВт</span></div>
+    <div class="row"><span>Qр</span><span class="val">{{f2 .ResSHR.Qp}} квар</span></div>
+    <div class="row"><span>Sр</span><span class="val">{{f2 .ResSHR.Sp}} кВА</span></div>
+    <div class="row"><span>Ір</span><span class="val">{{f2 .ResSHR.IpGroup}} А</span></div>
+</div>
+
+<!-- Крупні ЕП -->
+{{if .BigList}}
+<h2>Крупні ЕП</h2>
+<table>
+    <tr>
+        <th>Назва</th><th>n</th><th>Рн</th><th>nРн</th><th>Кв</th><th>tgφ</th>
+        <th>nРнКв</th><th>nРнКвtgφ</th><th>nРн²</th><th>Ір, А</th>
+    </tr>
+    {{range .BigList}}
+    <tr>
+        <td style="text-align:left">{{.Name}}</td>
+        <td>{{.N}}</td>
+        <td>{{f1 .Pn}}</td>
+        <td>{{f1 (.NPn)}}</td>
+        <td>{{f2 .Kv}}</td>
+        <td>{{f2 .Tgf}}</td>
+        <td>{{f2 (.NPnKv)}}</td>
+        <td>{{f2 (.NPnKvTg)}}</td>
+        <td>{{f0 (.NPn2)}}</td>
+        <td>{{f1 (.Ip)}}</td>
+    </tr>
+    {{end}}
+</table>
+{{end}}
+
+<!-- Результати цеху -->
+<h2>Цех в цілому (Т₀ = 2,5 год, табл. 6.4)</h2>
+<div class="results-card">
+    <div class="row"><span>Σ(n·Рн)</span><span class="val">{{f2 .ResWorkshop.SumNPn}} кВт</span></div>
+    <div class="row"><span>Σ(n·Рн·Кв)</span><span class="val">{{f2 .ResWorkshop.SumNPnKv}} кВт</span></div>
+    <div class="row"><span>Σ(n·Рн·Кв·tgφ)</span><span class="val">{{f2 .ResWorkshop.SumNPnKvTg}} квар</span></div>
+    <div class="row"><span>Σ(n·Рн²)</span><span class="val">{{f0 .ResWorkshop.SumNPn2}}</span></div>
+    <hr>
+    <div class="row"><span>Кв цеху</span><span class="val">{{f4 .ResWorkshop.KvGroup}}</span></div>
+    <div class="row"><span>ne (raw={{f2 .ResWorkshop.NeRaw}})</span><span class="val">{{.ResWorkshop.Ne}}</span></div>
+    <div class="row"><span>Кр (табл. {{.ResWorkshop.TableName}})</span><span class="val">{{f2 .ResWorkshop.Kp}}</span></div>
+    <hr>
+    <div class="row"><span>Рр</span><span class="val">{{f2 .ResWorkshop.Pp}} кВт</span></div>
+    <div class="row"><span>Qр</span><span class="val">{{f2 .ResWorkshop.Qp}} квар</span></div>
+    <div class="row"><span>Sр</span><span class="val">{{f2 .ResWorkshop.Sp}} кВА</span></div>
+    <div class="row"><span>Ір</span><span class="val">{{f2 .ResWorkshop.IpGroup}} А</span></div>
+</div>
+
+{{end}}
+
+</body>
+</html>
